@@ -6,6 +6,7 @@ import { z } from "zod";
 import { localDateTimeToIso } from "@/lib/business";
 import { getCurrentProfile, type UserRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 async function requireRole(roles: UserRole[]) {
   const session = await getCurrentProfile();
@@ -239,6 +240,65 @@ export async function saveBarber(formData: FormData) {
   revalidatePath("/turnos/nuevo");
 }
 
+export async function demoteBarber(formData: FormData) {
+  const { supabase } = await requireRole(["admin"]);
+  const id = z.string().uuid().safeParse(formData.get("profileId"));
+  if (!id.success) routeError("/admin/barberos", "No encontramos esa cuenta de barbero.");
+  const { error } = await supabase.rpc("demote_barber", { p_profile_id: id.data });
+  if (error) routeError("/admin/barberos", "No se pudo quitar el rol de barbero.");
+  revalidatePath("/admin/barberos");
+  revalidatePath("/turnos/nuevo");
+  revalidatePath("/inicio");
+  redirect("/admin/barberos?mensaje=barbero-retirado");
+}
+
+export async function setClientActive(formData: FormData) {
+  const { supabase } = await requireRole(["admin"]);
+  const parsed = z.object({ profileId: z.string().uuid(), active: z.enum(["true", "false"]) }).safeParse({
+    profileId: formData.get("profileId"), active: formData.get("active"),
+  });
+  if (!parsed.success) routeError("/admin/barberos", "No encontramos esa cuenta cliente.");
+  const { data, error } = await supabase.from("profiles")
+    .update({ active: parsed.data.active === "true" })
+    .eq("id", parsed.data.profileId).eq("role", "client")
+    .select("id").maybeSingle();
+  if (error || !data) routeError("/admin/barberos", "No se pudo actualizar la cuenta cliente.");
+  revalidatePath("/admin/barberos");
+  revalidatePath("/inicio");
+  redirect("/admin/barberos?mensaje=cuenta-actualizada");
+}
+
+export async function deleteClientAccount(formData: FormData) {
+  const { supabase } = await requireRole(["admin"]);
+  const id = z.string().uuid().safeParse(formData.get("profileId"));
+  if (!id.success) routeError("/admin/barberos", "No encontramos esa cuenta cliente.");
+
+  const { data: profile, error: profileError } = await supabase.from("profiles")
+    .select("id, role").eq("id", id.data).maybeSingle();
+  if (profileError || !profile || profile.role !== "client") {
+    routeError("/admin/barberos", "Solo se pueden eliminar cuentas con rol cliente.");
+  }
+  const { count, error: appointmentsError } = await supabase.from("appointments")
+    .select("id", { count: "exact", head: true }).eq("client_id", id.data);
+  if (appointmentsError) routeError("/admin/barberos", "No se pudo comprobar el historial de turnos.");
+  if ((count ?? 0) > 0) routeError("/admin/barberos", "No se puede borrar una cuenta con turnos asociados; desactivala para conservar el historial.");
+  const { data: barberRecord, error: barberError } = await supabase.from("barbers")
+    .select("id").eq("profile_id", id.data).maybeSingle();
+  if (barberError) routeError("/admin/barberos", "No se pudo comprobar el historial de la cuenta.");
+  if (barberRecord) routeError("/admin/barberos", "No se puede borrar una cuenta vinculada a un historial de barbero; desactivala para conservar los registros.");
+
+  let deletionError: Error | null = null;
+  try {
+    const { error } = await createAdminClient().auth.admin.deleteUser(id.data);
+    deletionError = error;
+  } catch {
+    deletionError = new Error("No está configurado el acceso de administración de Supabase");
+  }
+  if (deletionError) routeError("/admin/barberos", "No se pudo eliminar la cuenta. Verificá la clave de administración y que no tenga otros registros asociados.");
+  revalidatePath("/admin/barberos");
+  redirect("/admin/barberos?mensaje=cliente-eliminado");
+}
+
 export async function addBarberSchedule(formData: FormData) {
   const { supabase } = await requireRole(["admin"]);
   const parsed = z.object({
@@ -266,6 +326,7 @@ export async function deleteBarberSchedule(formData: FormData) {
   const { error } = await supabase.from("barber_schedules").delete().eq("id", id.data);
   if (error) routeError("/admin/barberos", "No se pudo eliminar el horario.");
   revalidatePath("/admin/barberos");
+  revalidatePath("/turnos/nuevo");
 }
 
 export async function addTimeOff(formData: FormData) {

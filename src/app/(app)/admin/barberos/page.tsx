@@ -1,4 +1,4 @@
-import { addBarberSchedule, addTimeOff, deleteBarberSchedule, deleteTimeOff, saveBarber } from "@/app/(app)/actions";
+import { addBarberSchedule, addTimeOff, deleteBarberSchedule, deleteClientAccount, deleteTimeOff, demoteBarber, saveBarber, setClientActive } from "@/app/(app)/actions";
 import { Card, EmptyState, Notice, PageTitle, fieldClass, labelClass, SubmitButton } from "@/app/(app)/page-ui";
 import { formatDate } from "@/lib/business";
 import { requireUserRole } from "@/lib/access";
@@ -9,18 +9,21 @@ const weekdays = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes
 export default async function BarbersAdminPage({ searchParams }: { searchParams: SearchParams }) {
   const { supabase } = await requireUserRole(["admin"]);
   const params = await searchParams;
-  const [{ data: barbers, error }, { data: clientProfiles }, { data: schedules }, { data: timeOff }] = await Promise.all([
+  const [{ data: barbers, error }, { data: profiles }, { data: schedules }, { data: timeOff }, { data: appointments }] = await Promise.all([
     supabase.from("barbers").select("*").order("display_name"),
-    supabase.from("profiles").select("id, full_name, phone, role").eq("role", "client").eq("active", true).order("full_name"),
+    supabase.from("profiles").select("id, full_name, phone, role, active").in("role", ["client", "barber"]).order("full_name"),
     supabase.from("barber_schedules").select("*").order("weekday").order("start_time"),
     supabase.from("time_off").select("*").order("date_from", { ascending: false }),
+    supabase.from("appointments").select("client_id"),
   ]);
-  const barberById = new Map((barbers ?? []).map((barber) => [barber.id, barber]));
-  const profileById = new Map((clientProfiles ?? []).map((profile) => [profile.id, profile]));
+  const profileById = new Map((profiles ?? []).map((profile) => [profile.id, profile]));
+  const clientProfiles = (profiles ?? []).filter((profile) => profile.role === "client" && profile.active);
+  const managedBarbers = (barbers ?? []).filter((barber) => profileById.get(barber.profile_id)?.role === "barber");
+  const clientsWithAppointments = new Set((appointments ?? []).map((appointment) => appointment.client_id));
 
   return (
     <div>
-      <PageTitle title="Barberos y horarios" description="Para dar de alta a alguien, primero debe crear su cuenta desde Registro. Después podés asignarle el rol, comisión, horarios y ausencias." />
+      <PageTitle title="Barberos y horarios" description="Asigná o quitá el rol de barbero, configurá horarios y ausencias, y administrá las cuentas de clientes." />
       <Notice error={params.error} message={params.mensaje} />
       <Card className="mb-6">
         <h2 className="mb-4 text-xl font-bold">Dar de alta un barbero</h2>
@@ -33,8 +36,8 @@ export default async function BarbersAdminPage({ searchParams }: { searchParams:
         </form>}
       </Card>
 
-      {error ? <EmptyState>No pudimos cargar los barberos.</EmptyState> : !barbers?.length ? <EmptyState>Todavía no hay barberos configurados.</EmptyState> : <div className="space-y-5">
-        {barbers.map((barber) => <Card key={barber.id}>
+      {error ? <EmptyState>No pudimos cargar los barberos.</EmptyState> : !managedBarbers.length ? <EmptyState>Todavía no hay barberos configurados.</EmptyState> : <div className="space-y-5">
+        {managedBarbers.map((barber) => <Card key={barber.id}>
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div><h2 className="text-xl font-bold">{barber.display_name}</h2><p className="text-sm text-[#59645e]">{profileById.get(barber.profile_id)?.full_name ?? "Cuenta asignada"} · Comisión actual {barber.commission_pct}%</p></div>
             <span className={`rounded-full px-3 py-1 text-sm font-bold ${barber.active ? "bg-green-100 text-green-900" : "bg-[#f5f4ef] text-[#59645e]"}`}>{barber.active ? "Activo" : "Desactivado"}</span>
@@ -45,6 +48,10 @@ export default async function BarbersAdminPage({ searchParams }: { searchParams:
             <label className={labelClass}>Comisión (%)<input name="commission" type="number" min="0" max="100" step="0.01" defaultValue={barber.commission_pct} required className={fieldClass} /></label>
             <label className={labelClass}>Estado<select name="active" defaultValue={barber.active ? "true" : "false"} className={fieldClass}><option value="true">Activo</option><option value="false">Desactivado</option></select></label>
             <SubmitButton>Guardar barbero</SubmitButton>
+          </form>
+          <form action={demoteBarber} className="mb-6 border-b border-[#d9ddd9] pb-5">
+            <input type="hidden" name="profileId" value={barber.profile_id} />
+            <SubmitButton confirmMessage="¿Quitar el rol de barbero? La cuenta pasará a ser cliente y se conservarán turnos y cobros." className="bg-white text-red-900 underline hover:bg-red-50">Quitar rol de barbero</SubmitButton>
           </form>
           <div className="grid gap-5 lg:grid-cols-2">
             <div>
@@ -82,6 +89,34 @@ export default async function BarbersAdminPage({ searchParams }: { searchParams:
           </div>
         </Card>)}
       </div>}
+
+      <section className="mt-8">
+        <h2 className="mb-1 text-2xl font-bold">Cuentas cliente</h2>
+        <p className="mb-4 text-sm text-[#59645e]">Podés desactivar el acceso o borrar cuentas sin turnos asociados. Las cuentas con historial se conservan para no perder registros.</p>
+        {!profiles?.some((profile) => profile.role === "client") ? <EmptyState>No hay cuentas cliente registradas.</EmptyState> : <div className="space-y-3">
+          {profiles.filter((profile) => profile.role === "client").map((profile) => {
+            const hasAppointments = clientsWithAppointments.has(profile.id);
+            const hasBarberHistory = (barbers ?? []).some((barber) => barber.profile_id === profile.id);
+            return <Card key={profile.id} className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h3 className="font-bold">{profile.full_name}</h3>
+                <p className="text-sm text-[#59645e]">{profile.phone || "Sin teléfono"} · {profile.active ? "Cuenta activa" : "Cuenta desactivada"}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <form action={setClientActive}>
+                  <input type="hidden" name="profileId" value={profile.id} />
+                  <input type="hidden" name="active" value={profile.active ? "false" : "true"} />
+                  <SubmitButton confirmMessage={profile.active ? "¿Desactivar el acceso de esta cuenta?" : undefined} className="bg-white text-[#214e3d] underline hover:bg-green-50">{profile.active ? "Desactivar acceso" : "Reactivar acceso"}</SubmitButton>
+                </form>
+                {hasAppointments || hasBarberHistory ? <p className="self-center text-sm text-[#59645e]">Tiene historial asociado; no se puede borrar.</p> : <form action={deleteClientAccount}>
+                  <input type="hidden" name="profileId" value={profile.id} />
+                  <SubmitButton confirmMessage={`¿Eliminar definitivamente la cuenta de ${profile.full_name}? Esta acción no se puede deshacer.`} pendingLabel="Eliminando…" className="bg-red-800 hover:bg-red-900">Eliminar cuenta</SubmitButton>
+                </form>}
+              </div>
+            </Card>;
+          })}
+        </div>}
+      </section>
     </div>
   );
 }
