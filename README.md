@@ -1,75 +1,59 @@
-# Sistema de caja para barbería
+# Sistema de Caja para Barbería
 
-MVP en Next.js App Router, TypeScript, Tailwind y Supabase (Postgres, Auth y RLS). Incluye registro por email, turnos, cobros/caja, administración, estadísticas y venta de productos en mostrador. No incluye tienda online ni pagos online.
+Aplicación web para gestionar turnos, cobros en mostrador, comisiones y cierre de caja diario de una barbería desde un solo lugar.
 
-## Requisitos y ejecución local
+## ¿Qué problema resuelve?
 
-- Node.js 20 o superior y npm.
-- Proyecto Supabase con Postgres y Auth.
+En muchas barberías, la agenda se coordina por mensajes y los cobros, gastos y comisiones se anotan a mano o en planillas sueltas. Eso suele generar turnos superpuestos, diferencias al cerrar la caja y poca claridad sobre cuánto generó cada servicio, producto o barbero.
 
-1. `npm install`.
-2. Copiá `.env.example` a `.env.local` y cargá `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` desde **Supabase → Settings → API**.
-3. Aplicá las migraciones indicadas abajo.
-4. `npm run dev` y abrí `http://localhost:3000`.
-5. Probá registro en `/registro` e inicio en `/ingresar`.
+Este sistema centraliza toda la operación diaria con accesos separados según cada rol:
 
-El registro público solo crea cuentas `client`. Los roles privilegiados se asignan desde administración o los scripts documentados. No se incluyen claves ni credenciales de ejemplo. `SUPABASE_SERVICE_ROLE_KEY` es solo para scripts locales, nunca la expongas al navegador ni la guardes en el repositorio.
+- **Clientes:** reservan turnos eligiendo servicio, barbero (o cualquiera disponible), día y horario, y pueden consultar o cancelar sus reservas.
+- **Barberos:** ven su agenda diaria o semanal, confirman o rechazan turnos, registran cobros y consultan sus comisiones.
+- **Administración:** gestiona barberos, horarios, ausencias, servicios e inventario de productos; registra movimientos y cobros de mostrador, realiza el cierre de caja diario y consulta estadísticas por período.
 
-## Base de datos y migraciones
+## Requisitos
 
-Con Supabase CLI instalado:
+- [Node.js](https://nodejs.org/) 20 o superior
+- Una cuenta y proyecto en [Supabase](https://supabase.com/)
 
-```sh
-supabase login
-supabase link --project-ref TU_PROJECT_REF
-supabase db push
-```
+## Instalación
 
-Migraciones versionadas:
+1. **Clonar el repositorio e instalar dependencias**
 
-- `supabase/migrations/202612050001_initial_schema.sql`: esquema, perfiles, RLS, turnos y auditoría.
-- `supabase/migrations/202612050002_business_flows.sql`: stock, snapshots, RPC de cobros, movimientos, cierre/reapertura y reglas financieras.
-- `supabase/migrations/202612050003_guardrails_and_profiles.sql`: validación de horarios de reserva en base, transiciones de turno protegidas y teléfono del perfil desde el registro.
+   ```sh
+   git clone https://github.com/rchgst/sistemaDeCajaBarberia.git
+   cd sistemaDeCajaBarberia
+   npm install
+   ```
 
-La primera migración usa `btree_gist` para impedir en Postgres turnos superpuestos. Para ajustar el plazo mínimo de cancelación (inicia en 2 horas), actualizá como admin desde SQL Editor:
+2. **Configurar las variables de entorno**
 
-```sql
-update public.app_settings set cancellation_min_hours = 3 where id = true;
-```
+   Copiá el archivo de ejemplo y completá los datos de tu proyecto de Supabase (`Project URL` y `anon key` en **Settings → API**):
 
-El valor admitido es de 0 a 48 horas. Las páginas de negocio presentan fechas y horarios en `America/Argentina/Buenos_Aires`.
+   ```sh
+   cp .env.example .env.local
+   ```
 
-## Primer admin y datos iniciales
+3. **Cargar la base de datos**
 
-1. Registrá una cuenta desde `/registro` y confirmá el email si el proyecto lo requiere.
-2. Copiá el UUID desde **Authentication → Users**.
-3. En `.env.local`, configurá `SUPABASE_SERVICE_ROLE_KEY` y `ADMIN_USER_ID`.
-4. Ejecutá `npm run create-admin` e iniciá sesión con esa cuenta.
+   Con [Supabase CLI](https://supabase.com/docs/guides/cli) instalado, vinculá tu proyecto y aplicá las migraciones:
 
-El seed de `supabase/seed.sql` carga seis servicios de ejemplo a precio `$0`; actualizalos con los precios reales antes de aceptar cobros. También podés usar `npm run seed`, que carga esos servicios y tres barberos si completás `SEED_BARBER_1_PROFILE_ID` / `SEED_BARBER_1_NAME` hasta `SEED_BARBER_3_PROFILE_ID` / `SEED_BARBER_3_NAME`. Registrá primero esas tres cuentas cliente; el seed las promueve a barberos. La comisión se configura en administración (o con `SEED_BARBER_N_COMMISSION`, cuyo default es 0). No se inventan identidades ni contraseñas.
+   ```sh
+   supabase login
+   supabase link --project-ref TU_PROJECT_REF
+   supabase db push
+   ```
 
-Después del alta de barberos, configurá horarios semanales desde **Barberos y horarios**. Sin horarios cargados no se ofrecen turnos. Las ausencias se excluyen de la disponibilidad.
+4. **Ejecutar en desarrollo**
 
-## Flujos disponibles
+   ```sh
+   npm run dev
+   ```
 
-- **Cliente:** pedir turno eligiendo servicio, barbero o cualquiera, día y horario; consultar y cancelar los propios con el plazo configurado.
-- **Barbero:** agenda diaria o semanal; confirmar/rechazar turnos; ver cobros propios; cobrar turnos confirmados que ya comenzaron o registrar cobros sin turno.
-- **Administración:** altas/edición/desactivación de barberos y servicios; horarios y ausencias; productos y stock; cobros, movimientos, arqueo, cierre y reapertura auditada; estadísticas por período.
-- **Caja:** efectivo esperado = fondo inicial + cobros en efectivo − movimientos de salida. Adelantos, gastos y retiros se descuentan porque todos son salidas de efectivo. Al cerrar el día se bloquean nuevos cobros y movimientos; para corregir, administración debe reabrir indicando el motivo.
-- **Cobros:** cada artículo guarda nombre y precio de ese momento. La comisión también queda copiada al cobrar para que un cambio futuro no modifique estadísticas históricas. Anular un cobro requiere motivo; si incluye productos, restituye el stock.
-- **Productos:** catálogo interno, stock y venta solo desde mostrador/caja. Los clientes no pueden consultar inventario ni comprar online.
+   Luego abrí `http://localhost:3000` en el navegador.
 
-RLS limita datos desde la base, no solo desde la interfaz: clientes no consultan pagos/caja/estadísticas; los barberos quedan limitados a su agenda, cobros, perfil y movimientos propios; administración tiene acceso total.
+## Configuración inicial
 
-## Verificaciones y despliegue
-
-```sh
-npm run typecheck
-npm test
-npm run build
-npm audit
-```
-
-Para Netlify o Cloudflare configurá el adaptador de Next.js correspondiente, `npm run build` y las variables públicas de Supabase. Verificá que el adaptador elegido soporte App Router, Server Actions y middleware. La aplicación no usa APIs exclusivas de un solo proveedor.
-
-El proyecto compila y las pruebas locales cubren disponibilidad, zona horaria, arqueo y comisión. La aplicación debe conectarse a un proyecto Supabase y ejecutar las migraciones para probar Auth, RLS y RPC de extremo a extremo.
+- **Primer administrador:** registrá una cuenta desde `/registro`, cargá `SUPABASE_SERVICE_ROLE_KEY` y `ADMIN_USER_ID` en `.env.local` y ejecutá `npm run create-admin`.
+- **Servicios de ejemplo (opcional):** podés cargar un catálogo inicial ejecutando `npm run seed`.
