@@ -16,7 +16,7 @@ const messages: Record<string, string> = {
   "horario-eliminado": "Horario eliminado.",
   ausencia: "Ausencia guardada.",
   "ausencia-eliminada": "Ausencia eliminada.",
-  "barbero-retirado": "Se quitó el rol de barbero; la cuenta ahora es cliente.",
+  "barbero-retirado": "Barbero retirado del panel. La cuenta sigue activa como cliente y se conservaron sus turnos y cobros.",
   "cuenta-actualizada": "Estado de la cuenta cliente actualizado.",
   "cliente-eliminado": "La cuenta cliente se eliminó definitivamente.",
   movimiento: "Movimiento de caja registrado.",

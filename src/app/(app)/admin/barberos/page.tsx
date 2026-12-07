@@ -51,7 +51,7 @@ export default async function BarbersAdminPage({ searchParams }: { searchParams:
           </form>
           <form action={demoteBarber} className="mb-6 border-b border-[#d9ddd9] pb-5">
             <input type="hidden" name="profileId" value={barber.profile_id} />
-            <SubmitButton confirmMessage="¿Quitar el rol de barbero? La cuenta pasará a ser cliente y se conservarán turnos y cobros." className="bg-white text-red-900 underline hover:bg-red-50">Quitar rol de barbero</SubmitButton>
+            <SubmitButton pendingLabel="Retirando…" confirmMessage="¿Retirar este barbero del panel? No se eliminará la cuenta y se conservarán sus turnos y cobros. Para volver a agregarlo, tendrás que darlo de alta nuevamente." className="bg-red-800 hover:bg-red-900">Retirar del panel</SubmitButton>
           </form>
           <div className="grid gap-5 lg:grid-cols-2">
             <div>
