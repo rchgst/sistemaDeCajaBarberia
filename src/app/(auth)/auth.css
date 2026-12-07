@@ -1,0 +1,11 @@
+.field {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #9aa49e;
+  border-radius: 8px;
+  background: #fff;
+  padding: 10px 12px;
+  color: #1c2320;
+}
+.field:focus-visible { outline: 3px solid #d59b37; outline-offset: 2px; }
