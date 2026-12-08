@@ -23,6 +23,8 @@ const messages: Record<string, string> = {
   cerrada: "Caja cerrada.",
   reabierta: "Caja reabierta. El motivo quedó en el registro.",
   anulado: "Cobro anulado. Si incluía productos, el stock fue restituido.",
+  "servicio-eliminado": "Servicio eliminado.",
+  "producto-eliminado": "Producto eliminado.",
 };
 
 export function PageTitle({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {

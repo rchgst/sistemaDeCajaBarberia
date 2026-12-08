@@ -1,4 +1,4 @@
-import { saveService } from "@/app/(app)/actions";
+import { deleteService, saveService } from "@/app/(app)/actions";
 import { Card, EmptyState, Notice, PageTitle, fieldClass, labelClass, SubmitButton } from "@/app/(app)/page-ui";
 import { formatMoney } from "@/lib/business";
 import { requireUserRole } from "@/lib/access";
@@ -32,6 +32,10 @@ export default async function ServicesAdminPage({ searchParams }: { searchParams
             <label className={labelClass}>Duración (minutos)<input name="duration" type="number" min="5" max="480" defaultValue={service.duration_min} required className={fieldClass} /></label>
             <label className={labelClass}>Estado<select name="active" defaultValue={service.active ? "true" : "false"} className={fieldClass}><option value="true">Activo</option><option value="false">Desactivado</option></select></label>
             <SubmitButton>Guardar cambios</SubmitButton>
+          </form>
+          <form action={deleteService} className="mt-3">
+            <input type="hidden" name="serviceId" value={service.id} />
+            <SubmitButton pendingLabel="Eliminando…" confirmMessage={`¿Eliminar definitivamente el servicio ${service.name}? Esta acción no se puede deshacer.`} className="bg-red-800 hover:bg-red-900">Eliminar servicio</SubmitButton>
           </form>
         </Card>)}
       </div>}

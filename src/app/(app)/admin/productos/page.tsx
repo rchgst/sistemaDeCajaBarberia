@@ -1,4 +1,4 @@
-import { saveProduct } from "@/app/(app)/actions";
+import { deleteProduct, saveProduct } from "@/app/(app)/actions";
 import { Card, EmptyState, Notice, PageTitle, fieldClass, labelClass, SubmitButton } from "@/app/(app)/page-ui";
 import { formatMoney } from "@/lib/business";
 import { requireUserRole } from "@/lib/access";
@@ -11,7 +11,7 @@ export default async function ProductsAdminPage({ searchParams }: { searchParams
   const { data: products, error } = await supabase.from("products").select("*").order("name");
   return (
     <div>
-      <PageTitle title="Productos y stock" description="El stock se descuenta al cobrar y se restituye si el cobro se anula. Los productos no se borran: desactivalos." />
+      <PageTitle title="Productos y stock" description="El stock se descuenta al cobrar y se restituye si el cobro se anula. Podés eliminar productos sin ventas; los que tengan historial deben desactivarse para conservarlo." />
       <Notice error={params.error} message={params.mensaje} />
       <Card className="mb-6">
         <h2 className="mb-4 text-xl font-bold">Agregar producto</h2>
@@ -36,6 +36,10 @@ export default async function ProductsAdminPage({ searchParams }: { searchParams
             <label className={`${labelClass} sm:col-span-2`}>Descripción<input name="description" defaultValue={product.description ?? ""} maxLength={500} className={fieldClass} /></label>
             <label className={labelClass}>Estado<select name="active" defaultValue={product.active ? "true" : "false"} className={fieldClass}><option value="true">Activo</option><option value="false">Desactivado</option></select></label>
             <SubmitButton>Guardar producto</SubmitButton>
+          </form>
+          <form action={deleteProduct} className="mt-3">
+            <input type="hidden" name="productId" value={product.id} />
+            <SubmitButton pendingLabel="Eliminando…" confirmMessage={`¿Eliminar definitivamente el producto ${product.name}? Esta acción no se puede deshacer.`} className="bg-red-800 hover:bg-red-900">Eliminar producto</SubmitButton>
           </form>
         </Card>)}
       </div>}

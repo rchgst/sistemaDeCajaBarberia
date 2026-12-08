@@ -217,6 +217,28 @@ export async function saveService(formData: FormData) {
   revalidatePath("/cobrar");
 }
 
+export async function deleteService(formData: FormData) {
+  const { supabase } = await requireRole(["admin"]);
+  const id = z.string().uuid().safeParse(formData.get("serviceId"));
+  if (!id.success) routeError("/admin/servicios", "No encontramos ese servicio.");
+
+  const [{ count: appointmentCount, error: appointmentsError }, { count: paymentItemCount, error: paymentItemsError }] = await Promise.all([
+    supabase.from("appointments").select("id", { count: "exact", head: true }).eq("service_id", id.data),
+    supabase.from("payment_items").select("id", { count: "exact", head: true }).eq("service_id", id.data),
+  ]);
+  if (appointmentsError || paymentItemsError) routeError("/admin/servicios", "No se pudo comprobar el historial del servicio.");
+  if ((appointmentCount ?? 0) > 0 || (paymentItemCount ?? 0) > 0) {
+    routeError("/admin/servicios", "No se puede eliminar un servicio con turnos o cobros asociados; desactivalo para conservar el historial.");
+  }
+
+  const { error } = await supabase.from("services").delete().eq("id", id.data);
+  if (error) routeError("/admin/servicios", "No se pudo eliminar el servicio. Si tiene historial asociado, desactivalo para conservarlo.");
+  revalidatePath("/admin/servicios");
+  revalidatePath("/turnos/nuevo");
+  revalidatePath("/cobrar");
+  redirect("/admin/servicios?mensaje=servicio-eliminado");
+}
+
 export async function saveBarber(formData: FormData) {
   const { supabase } = await requireRole(["admin"]);
   const parsed = z.object({
@@ -291,10 +313,13 @@ export async function deleteClientAccount(formData: FormData) {
   try {
     const { error } = await createAdminClient().auth.admin.deleteUser(id.data);
     deletionError = error;
-  } catch {
-    deletionError = new Error("No está configurado el acceso de administración de Supabase");
+  } catch (error) {
+    deletionError = error instanceof Error ? error : new Error("Error desconocido");
   }
-  if (deletionError) routeError("/admin/barberos", "No se pudo eliminar la cuenta. Verificá la clave de administración y que no tenga otros registros asociados.");
+  if (deletionError?.message.includes("sb_secret_")) {
+    routeError("/admin/barberos", "Para eliminar cuentas, configurá SUPABASE_SERVICE_ROLE_KEY con la clave heredada service_role (JWT) de Supabase; la clave sb_secret_ no es compatible con Auth Admin.");
+  }
+  if (deletionError) routeError("/admin/barberos", "No se pudo eliminar la cuenta. Revisá que SUPABASE_SERVICE_ROLE_KEY sea la clave heredada service_role y que no haya otros registros asociados.");
   revalidatePath("/admin/barberos");
   redirect("/admin/barberos?mensaje=cliente-eliminado");
 }
@@ -376,5 +401,22 @@ export async function saveProduct(formData: FormData) {
   if (query.error) routeError("/admin/productos", "No se pudo guardar el producto. Revisá que el SKU no esté repetido.");
   revalidatePath("/admin/productos");
   revalidatePath("/cobrar");
+}
+
+export async function deleteProduct(formData: FormData) {
+  const { supabase } = await requireRole(["admin"]);
+  const id = z.string().uuid().safeParse(formData.get("productId"));
+  if (!id.success) routeError("/admin/productos", "No encontramos ese producto.");
+
+  const { count, error: paymentItemsError } = await supabase.from("payment_items")
+    .select("id", { count: "exact", head: true }).eq("product_id", id.data);
+  if (paymentItemsError) routeError("/admin/productos", "No se pudo comprobar el historial del producto.");
+  if ((count ?? 0) > 0) routeError("/admin/productos", "No se puede eliminar un producto vendido; desactivalo para conservar el historial de cobros.");
+
+  const { error } = await supabase.from("products").delete().eq("id", id.data);
+  if (error) routeError("/admin/productos", "No se pudo eliminar el producto. Si tiene historial asociado, desactivalo para conservarlo.");
+  revalidatePath("/admin/productos");
+  revalidatePath("/cobrar");
+  redirect("/admin/productos?mensaje=producto-eliminado");
 }
 
