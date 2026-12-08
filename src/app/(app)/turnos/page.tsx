@@ -27,10 +27,13 @@ export default async function MyAppointmentsPage({ searchParams }: { searchParam
   const serviceById = new Map((services ?? []).map((service) => [service.id, service]));
   const barberById = new Map((barbers ?? []).map((barber) => [barber.id, barber]));
   const cancellationHours = Number(minHours ?? 2);
+  const cancellationDescription = cancellationHours === 0
+    ? "Consultá el estado de tus pedidos y cancelá los turnos pendientes o confirmados hasta su hora de inicio."
+    : `Consultá el estado de tus pedidos y cancelá con al menos ${cancellationHours} horas de anticipación.`;
 
   return (
     <div>
-      <PageTitle title="Mis turnos" description={`Consultá el estado de tus pedidos y cancelá con al menos ${cancellationHours} horas de anticipación.`} action={<ActionLink href="/turnos/nuevo">Pedir turno</ActionLink>} />
+      <PageTitle title="Mis turnos" description={cancellationDescription} action={<ActionLink href="/turnos/nuevo">Pedir turno</ActionLink>} />
       <Notice error={params.error} message={params.mensaje} />
       {error ? <EmptyState>No pudimos cargar tus turnos. Actualizá la página.</EmptyState> : rows.length === 0 ? (
         <EmptyState>Todavía no tenés turnos. Usá “Pedir turno” para elegir un servicio y un horario.</EmptyState>
@@ -40,7 +43,7 @@ export default async function MyAppointmentsPage({ searchParams }: { searchParam
             const service = serviceById.get(appointment.service_id);
             const barber = barberById.get(appointment.barber_id);
             const canCancel = ["pending", "confirmed"].includes(appointment.status)
-              && Date.parse(appointment.starts_at) - Date.now() >= cancellationHours * 60 * 60 * 1000;
+              && Date.parse(appointment.starts_at) > Date.now() + cancellationHours * 60 * 60 * 1000;
             return (
               <Card key={appointment.id} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>

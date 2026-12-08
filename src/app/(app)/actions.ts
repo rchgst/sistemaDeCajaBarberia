@@ -65,7 +65,7 @@ export async function cancelAppointment(formData: FormData) {
   if (!id.success) routeError("/turnos", "No encontramos ese turno.");
   const { error } = await supabase.from("appointments").update({ status: "cancelled" })
     .eq("id", id.data).eq("client_id", profile.id);
-  if (error) routeError("/turnos", error.message.includes("anticipación") ? error.message : "No se pudo cancelar el turno. Revisá que falten al menos dos horas.");
+  if (error) routeError("/turnos", error.message.includes("anticipación") ? "Solo podés cancelar turnos pendientes o confirmados antes de su hora de inicio." : "No se pudo cancelar el turno. Actualizá la página e intentá de nuevo.");
   revalidatePath("/turnos");
 }
 
