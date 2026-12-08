@@ -6,7 +6,6 @@ import { z } from "zod";
 import { localDateTimeToIso } from "@/lib/business";
 import { getCurrentProfile, type UserRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 
 async function requireRole(roles: UserRole[]) {
   const session = await getCurrentProfile();
@@ -232,7 +231,12 @@ export async function deleteService(formData: FormData) {
   }
 
   const { error } = await supabase.from("services").delete().eq("id", id.data);
-  if (error) routeError("/admin/servicios", "No se pudo eliminar el servicio. Si tiene historial asociado, desactivalo para conservarlo.");
+  if (error) {
+    if (error.message.includes("no se puede borrar") || error.message.includes("permission denied") || error.code === "42501") {
+      routeError("/admin/servicios", "La base de datos todavía bloquea la eliminación de servicios. Aplicá las migraciones pendientes de Supabase y volvé a intentar.");
+    }
+    routeError("/admin/servicios", "No se pudo eliminar el servicio. Si tiene historial asociado, desactivalo para conservarlo.");
+  }
   revalidatePath("/admin/servicios");
   revalidatePath("/turnos/nuevo");
   revalidatePath("/cobrar");
@@ -309,17 +313,13 @@ export async function deleteClientAccount(formData: FormData) {
   if (barberError) routeError("/admin/barberos", "No se pudo comprobar el historial de la cuenta.");
   if (barberRecord) routeError("/admin/barberos", "No se puede borrar una cuenta vinculada a un historial de barbero; desactivala para conservar los registros.");
 
-  let deletionError: Error | null = null;
-  try {
-    const { error } = await createAdminClient().auth.admin.deleteUser(id.data);
-    deletionError = error;
-  } catch (error) {
-    deletionError = error instanceof Error ? error : new Error("Error desconocido");
+  const { error: deletionError } = await supabase.rpc("delete_client_account", { p_profile_id: id.data });
+  if (deletionError) {
+    if (deletionError.message.includes("delete_client_account") || deletionError.message.includes("schema cache")) {
+      routeError("/admin/barberos", "La base de datos no tiene aplicada la migración para eliminar cuentas; aplicá las migraciones pendientes de Supabase.");
+    }
+    routeError("/admin/barberos", "No se pudo eliminar la cuenta. Puede tener registros asociados o faltar aplicar las migraciones pendientes de Supabase.");
   }
-  if (deletionError?.message.includes("sb_secret_")) {
-    routeError("/admin/barberos", "Para eliminar cuentas, configurá SUPABASE_SERVICE_ROLE_KEY con la clave heredada service_role (JWT) de Supabase; la clave sb_secret_ no es compatible con Auth Admin.");
-  }
-  if (deletionError) routeError("/admin/barberos", "No se pudo eliminar la cuenta. Revisá que SUPABASE_SERVICE_ROLE_KEY sea la clave heredada service_role y que no haya otros registros asociados.");
   revalidatePath("/admin/barberos");
   redirect("/admin/barberos?mensaje=cliente-eliminado");
 }
@@ -414,7 +414,12 @@ export async function deleteProduct(formData: FormData) {
   if ((count ?? 0) > 0) routeError("/admin/productos", "No se puede eliminar un producto vendido; desactivalo para conservar el historial de cobros.");
 
   const { error } = await supabase.from("products").delete().eq("id", id.data);
-  if (error) routeError("/admin/productos", "No se pudo eliminar el producto. Si tiene historial asociado, desactivalo para conservarlo.");
+  if (error) {
+    if (error.message.includes("no se puede borrar") || error.message.includes("permission denied") || error.code === "42501") {
+      routeError("/admin/productos", "La base de datos todavía bloquea la eliminación de productos. Aplicá las migraciones pendientes de Supabase y volvé a intentar.");
+    }
+    routeError("/admin/productos", "No se pudo eliminar el producto. Si tiene historial asociado, desactivalo para conservarlo.");
+  }
   revalidatePath("/admin/productos");
   revalidatePath("/cobrar");
   redirect("/admin/productos?mensaje=producto-eliminado");

@@ -56,5 +56,5 @@ Este sistema centraliza toda la operación diaria con accesos separados según c
 
 ## Configuración inicial
 
-- **Primer administrador:** registrá una cuenta desde `/registro`, cargá la clave heredada `service_role` de Supabase en `SUPABASE_SERVICE_ROLE_KEY` y `ADMIN_USER_ID` en `.env.local`, y ejecutá `npm run create-admin`. La eliminación de cuentas mediante Auth Admin también requiere esta clave JWT heredada; la clave nueva `sb_secret_` no es compatible con ese endpoint.
+- **Primer administrador:** registrá una cuenta desde `/registro`, cargá la clave secreta de servidor de Supabase en `SUPABASE_SERVICE_ROLE_KEY` y `ADMIN_USER_ID` en `.env.local`, y ejecutá `npm run create-admin`.
 - **Servicios de ejemplo (opcional):** podés cargar un catálogo inicial ejecutando `npm run seed`.
