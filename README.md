@@ -4,6 +4,7 @@ Aplicación web para gestionar turnos, cobros en mostrador, comisiones y cierre 
 
 ## ¿Qué problema resuelve?
 
+
 En muchas barberías, la agenda se coordina por mensajes y los cobros, gastos y comisiones se anotan a mano o en planillas sueltas. Eso suele generar turnos superpuestos, diferencias al cerrar la caja y poca claridad sobre cuánto generó cada servicio, producto o barbero.
 
 Este sistema centraliza toda la operación diaria con accesos separados según cada rol:
